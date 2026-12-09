@@ -3,9 +3,31 @@ import time
 
 import cv2
 import mediapipe as mp
+from Xlib import X, XK
+from Xlib.display import Display
+from Xlib.ext import xtest
 
 # Look for the model file in the same folder as this script.
 MODEL_PATH = Path(__file__).resolve().with_name("gesture_recognizer.task")
+JUMP_GESTURE = "Closed_Fist"
+JUMP_KEY = "space"
+MOVE_FORWARD_GESTURE = "Pointing_Up"
+MOVE_FORWARD_KEY = "w"
+MOVE_BACK_GESTURE = "Open_Palm"
+MOVE_BACK_KEY = "s"
+TURN_RIGHT_GESTURE = "Thumb_Up"
+TURN_RIGHT_KEY = "Right"
+TURN_LEFT_GESTURE = "Thumb_Down"
+TURN_LEFT_KEY = "Left"
+MIN_GESTURE_SCORE = 0.5
+
+GESTURE_TO_KEY = {
+    JUMP_GESTURE: JUMP_KEY,
+    MOVE_FORWARD_GESTURE: MOVE_FORWARD_KEY,
+    MOVE_BACK_GESTURE: MOVE_BACK_KEY,
+    TURN_RIGHT_GESTURE: TURN_RIGHT_KEY,
+    TURN_LEFT_GESTURE: TURN_LEFT_KEY
+}
 
 HAND_CONNECTIONS = (
     (0, 1), (1, 2), (2, 3), (3, 4),
@@ -32,15 +54,31 @@ def main() -> None:
         num_hands=2,
     )
 
+    # Send the key to whichever application currently has keyboard focus.
+    keyboard_display = Display()
+    if not keyboard_display.has_extension("XTEST"):
+        keyboard_display.close()
+        raise RuntimeError("The X11 display does not support simulated keyboard input.")
+
+    keycodes = {
+        gesture: keyboard_display.keysym_to_keycode(XK.string_to_keysym(key))
+        for gesture, key in GESTURE_TO_KEY.items()
+    }
+    if any(keycode == 0 for keycode in keycodes.values()):
+        keyboard_display.close()
+        raise RuntimeError("Could not find one of the configured keyboard keys.")
+
     # Open the default webcam.
     camera = cv2.VideoCapture(0)
     if not camera.isOpened():
         camera.release()
+        keyboard_display.close()
         raise RuntimeError("Could not open webcam. Check that it is connected and available.")
 
     # MediaPipe requires each frame to have a newer timestamp than the previous one.
     last_timestamp_ms = -1
     last_reported = None
+    keys_down = set()
 
     try:
         # Keep the recognizer open while processing the live webcam feed.
@@ -77,6 +115,27 @@ def main() -> None:
                     print(message)
                     last_reported = message
 
+                # Hold each mapped key while a hand confidently shows its gesture.
+                detected_gestures = {
+                    categories[0].category_name
+                    for categories in result.gestures
+                    if categories and categories[0].score >= MIN_GESTURE_SCORE
+                }
+                wanted_keycodes = {
+                    keycodes[gesture]
+                    for gesture in detected_gestures
+                    if gesture in keycodes
+                }
+
+                for keycode in wanted_keycodes - keys_down:
+                    xtest.fake_input(keyboard_display, X.KeyPress, keycode)
+                    keys_down.add(keycode)
+
+                for keycode in keys_down - wanted_keycodes:
+                    xtest.fake_input(keyboard_display, X.KeyRelease, keycode)
+                    keys_down.remove(keycode)
+                keyboard_display.sync()
+
                 # Convert normalized landmarks to pixels, then draw the hand skeleton.
                 height, width = frame.shape[:2]
                 for hand_landmarks in result.hand_landmarks:
@@ -96,9 +155,16 @@ def main() -> None:
                 if cv2.waitKey(1) & 0xFF == ord("q"):
                     break
     finally:
-        # Release the webcam and close the preview, even if an error occurs.
-        camera.release()
-        cv2.destroyAllWindows()
+        try:
+            # Do not leave any keys held if the program exits unexpectedly.
+            for keycode in keys_down:
+                xtest.fake_input(keyboard_display, X.KeyRelease, keycode)
+            keyboard_display.sync()
+        finally:
+            # Release the webcam and close the preview, even if an error occurs.
+            camera.release()
+            keyboard_display.close()
+            cv2.destroyAllWindows()
 
 
 if __name__ == "__main__":

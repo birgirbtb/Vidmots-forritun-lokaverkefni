@@ -68,3 +68,15 @@ size = Vector3(0.3, 1.1, 2.9)
 
 [node name="ProtoController" parent="." unique_id=1510210606 instance=ExtResource("1_ig7tw")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.6, 2.4, -0.1)
+can_move = null
+has_gravity = null
+can_jump = null
+can_sprint = null
+can_freefly = null
+look_speed = null
+base_speed = null
+jump_velocity = null
+sprint_speed = null
+freefly_speed = null
+input_sprint = null
+input_freefly = null

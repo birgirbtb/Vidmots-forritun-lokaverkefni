@@ -76,6 +76,25 @@ func _unhandled_input(event: InputEvent) -> void:
 		else:
 			disable_freefly()
 
+const KEY_LOOK_SPEED := 300.0 # Virtual mouse pixels per second
+
+func _process(delta: float) -> void:
+	if not mouse_captured:
+		return
+
+	var look_input := Vector2.ZERO
+	if Input.is_key_pressed(KEY_LEFT):
+		look_input.x -= 1.0
+	if Input.is_key_pressed(KEY_RIGHT):
+		look_input.x += 1.0
+	if Input.is_key_pressed(KEY_UP):
+		look_input.y -= 1.0
+	if Input.is_key_pressed(KEY_DOWN):
+		look_input.y += 1.0
+
+	if look_input != Vector2.ZERO:
+		rotate_look(look_input.normalized() * KEY_LOOK_SPEED * delta)
+
 func _physics_process(delta: float) -> void:
 	# If freeflying, handle freefly and nothing else
 	if can_freefly and freeflying:
