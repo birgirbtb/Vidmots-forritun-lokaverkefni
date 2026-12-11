@@ -49,7 +49,9 @@ def main() -> None:
 
     # Process webcam frames one at a time so landmarks are available for drawing.
     options = mp.tasks.vision.GestureRecognizerOptions(
-        base_options=mp.tasks.BaseOptions(model_asset_path=str(MODEL_PATH)),
+        base_options=mp.tasks.BaseOptions(
+            model_asset_path=str(MODEL_PATH),
+        ),
         running_mode=mp.tasks.vision.RunningMode.VIDEO,
         num_hands=2,
     )
@@ -74,6 +76,9 @@ def main() -> None:
         camera.release()
         keyboard_display.close()
         raise RuntimeError("Could not open webcam. Check that it is connected and available.")
+
+    camera.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
+    camera.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
 
     # MediaPipe requires each frame to have a newer timestamp than the previous one.
     last_timestamp_ms = -1
